@@ -1,0 +1,129 @@
+{
+    "model_name": "ExtraTreesClassifier",
+    "classes": [
+        "NORMAL",
+        "SSH",
+        "PORT_SCAN"
+    ],
+    "accuracy": 1.0,
+    "macro_precision": 1.0,
+    "macro_recall": 1.0,
+    "macro_f1": 1.0,
+    "weighted_f1": 1.0,
+    "training_time_seconds": 1.3854329586029053,
+    "classification_report": {
+        "NORMAL": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 656.0
+        },
+        "SSH": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 300.0
+        },
+        "PORT_SCAN": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 300.0
+        },
+        "accuracy": 1.0,
+        "macro avg": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 1256.0
+        },
+        "weighted avg": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 1256.0
+        }
+    },
+    "confusion_matrix": [
+        [
+            656,
+            0,
+            0
+        ],
+        [
+            0,
+            300,
+            0
+        ],
+        [
+            0,
+            0,
+            300
+        ]
+    ],
+    "random_state": 42,
+    "model_parameters": {
+        "n_estimators": 300,
+        "criterion": "gini",
+        "max_depth": null,
+        "min_samples_split": 2,
+        "min_samples_leaf": 1,
+        "max_features": "sqrt",
+        "class_weight": "balanced",
+        "random_state": 42,
+        "n_jobs": -1
+    },
+    "sklearn_version": "1.9.1",
+    "training_samples": 5023,
+    "test_samples": 1256,
+    "transformed_features": [
+        "dst_port",
+        "bidirectional_duration_ms",
+        "src2dst_duration_ms",
+        "dst2src_duration_ms",
+        "bidirectional_packets",
+        "src2dst_packets",
+        "dst2src_packets",
+        "bidirectional_bytes",
+        "src2dst_bytes",
+        "dst2src_bytes",
+        "bidirectional_min_ps",
+        "bidirectional_mean_ps",
+        "bidirectional_stddev_ps",
+        "bidirectional_max_ps",
+        "src2dst_min_ps",
+        "src2dst_mean_ps",
+        "src2dst_stddev_ps",
+        "src2dst_max_ps",
+        "dst2src_min_ps",
+        "dst2src_mean_ps",
+        "dst2src_stddev_ps",
+        "dst2src_max_ps",
+        "bidirectional_min_piat_ms",
+        "bidirectional_mean_piat_ms",
+        "bidirectional_stddev_piat_ms",
+        "bidirectional_max_piat_ms",
+        "src2dst_min_piat_ms",
+        "src2dst_mean_piat_ms",
+        "src2dst_stddev_piat_ms",
+        "src2dst_max_piat_ms",
+        "dst2src_min_piat_ms",
+        "dst2src_mean_piat_ms",
+        "dst2src_stddev_piat_ms",
+        "dst2src_max_piat_ms",
+        "src2dst_syn_packets",
+        "src2dst_ack_packets",
+        "src2dst_rst_packets",
+        "src2dst_fin_packets",
+        "src2dst_psh_packets",
+        "dst2src_syn_packets",
+        "dst2src_ack_packets",
+        "dst2src_rst_packets",
+        "dst2src_fin_packets",
+        "dst2src_psh_packets",
+        "protocol_1.0",
+        "protocol_17.0",
+        "protocol_6.0",
+        "ip_version_4.0"
+    ]
+}
