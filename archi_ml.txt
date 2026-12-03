@@ -1,0 +1,36 @@
+ 📦ml
+ ┣ 📂artifacts
+ ┃ ┗ 📂extra_trees_v1
+ ┃ ┃ ┣ 📜confusion_matrix.csv
+ ┃ ┃ ┣ 📜feature_importance.csv
+ ┃ ┃ ┣ 📜feature_names.json
+ ┃ ┃ ┣ 📜preprocessor.joblib
+ ┃ ┃ ┣ 📜metrics.json
+ ┃ ┃ ┣ 📜model.joblib
+ ┃ ┃ ┗ 📜test_predictions.csv
+ ┣ 📂datasets
+ ┃ ┣ 📂processed
+ ┃ ┃ ┣ 📂splits
+ ┃ ┃ ┃ ┣ 📜feature_names.json
+ ┃ ┃ ┃ ┣ 📜preprocessor.joblib
+ ┃ ┃ ┃ ┣ 📜split_metadata.json
+ ┃ ┃ ┃ ┣ 📜test_raw.csv
+ ┃ ┃ ┃ ┣ 📜train_raw.csv
+ ┃ ┃ ┃ ┣ 📜X_test.csv
+ ┃ ┃ ┃ ┣ 📜X_train.csv
+ ┃ ┃ ┃ ┣ 📜y_test.csv
+ ┃ ┃ ┃ ┗ 📜y_train.csv
+ ┃ ┃ ┣ 📜dataset_v1.csv
+ ┃ ┃ ┗ 📜dataset_v1_metadata.json
+ ┃ ┗ 📂raw
+ ┃ ┃ ┣ 📜flows.csv
+ ┃ ┃ ┗ 📜flows_normal_3_labeled.csv
+ ┣ 📂notebooks
+ ┣ 📂src
+ ┃ ┣ 📜build_dataset.py
+ ┃ ┣ 📜prepare_dataset.py
+ ┃ ┗ 📜train.py
+ ┣ 📜.python-version
+ ┣ 📜pyproject.toml
+ ┣ 📜README.md
+ ┗ 📜uv.lock

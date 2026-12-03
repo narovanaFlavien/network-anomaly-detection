@@ -1,19 +1,17 @@
-from scapy.all import get_if_list, get_if_addr, get_if_hwaddr
+from src.interfaces.interface_service import (
+    get_network_interface,
+    InterfaceNotFoundError
+)
 
-interfaces = get_if_list()
 
-print("Interfaces réseau détectées :")
-print("-" * 50)
+try:
+    # Recherche de l'interface Wi-Fi
+    wifi = get_network_interface("Wi-Fi")
 
-for interface in interfaces:
-    try:
-        ip = get_if_addr(interface)
-        mac = get_if_hwaddr(interface)
+    print("Interface retrouvée !")
+    print("Nom :", wifi.name)
+    print("Source :", wifi.capture_source)
+    print("IPv4 :", wifi.ipv4)
 
-        print(f"Interface : {interface}")
-        print(f"IP        : {ip}")
-        print(f"MAC       : {mac}")
-        print("-" * 50)
-
-    except Exception as error:
-        print(f"Erreur sur {interface}: {error}")
+except InterfaceNotFoundError as error:
+    print(error)

@@ -30,3 +30,8 @@ class Collector(Base):
         back_populates="collector",
         cascade="all, delete-orphan",
     )
+    commands = relationship(
+        "CollectorCommand",
+        back_populates="collector",
+        cascade="all, delete-orphan",
+    )
