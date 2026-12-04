@@ -4,18 +4,19 @@ import time
 
 from src.config import settings
 
-from src.interfaces.interface_service import get_network_interfaces
+from src.backend.backend_client import (
+    BackendClient,
+    BackendAPIError,
+)
+
+from src.commands.command_handler import CommandHandler
+
 from src.capture.state_manager import (
     CollectorState,
     CollectorStateManager,
 )
+
 from src.capture.nfstream_service import NFStreamCaptureService
-
-from src.processing.flow_handler import FlowHandler
-
-from src.publisher.buffer import FlowBuffer
-from src.publisher.http_publisher import HTTPFlowPublisher
-from src.publisher.publisher_worker import PublisherWorker
 
 
 # --------------------------------------------------
@@ -32,175 +33,71 @@ logger = logging.getLogger("collector")
 
 
 # --------------------------------------------------
-# SELECTION DE L'INTERFACE RESEAU
+# CALLBACK PROVISOIRE DES FLOWS
 # --------------------------------------------------
 
-def select_network_interface():
-    """Affiche les interfaces disponibles et demande un choix."""
-
-    interfaces = get_network_interfaces()
-
-    # On conserve uniquement les interfaces utilisables.
-    available_interfaces = [
-        interface
-        for interface in interfaces
-        if interface.scapy_valid and interface.capture_source
-    ]
-
-    if not available_interfaces:
-        raise RuntimeError(
-            "Aucune interface réseau utilisable n'a été trouvée."
-        )
-
-    print("\n========== INTERFACES RESEAU ==========\n")
-
-    for index, interface in enumerate(available_interfaces):
-        print(f"[{index}] {interface.name}")
-        print(f"    Description : {interface.description}")
-        print(f"    IPv4        : {interface.ipv4}")
-        print(f"    MAC         : {interface.mac}")
-        print()
-
-    while True:
-        try:
-            choice = int(input("Choisissez une interface : "))
-
-            if 0 <= choice < len(available_interfaces):
-                selected = available_interfaces[choice]
-
-                logger.info(
-                    "Interface sélectionnée : %s",
-                    selected.name,
-                )
-
-                return selected
-
-            print("Choix invalide. Réessayez.")
-
-        except ValueError:
-            print("Veuillez saisir un nombre valide.")
-
-
-# --------------------------------------------------
-# FONCTION DE TRAITEMENT DES FLOWS
-# --------------------------------------------------
-
-def create_flow_handler(flow_handler, flow_buffer):
+def handle_flow(flow):
     """
-    Crée le callback appelé par NFStream
-    pour chaque flow capturé.
+    Callback temporaire appelé par NFStream.
+
+    Le traitement et la publication des flows seront
+    réintégrés dans les prochaines étapes.
     """
 
-    def handle_flow(flow):
-        try:
-            # 1. Extraction et enrichissement du flow
-            processed_flow = flow_handler.process(flow)
-
-            # 2. Ajout dans le buffer
-            added = flow_buffer.put(processed_flow)
-
-            if added:
-                logger.debug(
-                    "Flow ajouté au buffer. Taille actuelle : %d",
-                    flow_buffer.size,
-                )
-            else:
-                logger.warning(
-                    "Flow refusé : buffer plein !"
-                )
-
-        except Exception:
-            logger.exception(
-                "Erreur pendant le traitement d'un flow."
-            )
-
-    return handle_flow
+    logger.debug(
+        "Flow capturé : src=%s:%s -> dst=%s:%s",
+        flow.src_ip,
+        flow.src_port,
+        flow.dst_ip,
+        flow.dst_port,
+    )
 
 
 # --------------------------------------------------
-# FONCTION PRINCIPALE
+# BOUCLE PRINCIPALE
 # --------------------------------------------------
 
 def main():
 
     logger.info("========================================")
-    logger.info("        NETWORK ANOMALY COLLECTOR")
+    logger.info("       NETWORK ANOMALY COLLECTOR")
     logger.info("========================================")
 
-    logger.info("Collector ID : %s", settings.collector_id)
+    logger.info("Collector ID : %s", settings.collector_db_id)
     logger.info("Backend URL  : %s", settings.backend_url)
 
-    # Variables nécessaires à l'arrêt propre
+    backend_client = None
     capture_service = None
-    publisher_worker = None
-    publisher = None
-
-    capture_started = False
-    worker_started = False
+    command_handler = None
+    state_manager = None
 
     try:
 
         # ------------------------------------------
-        # 1. SELECTION DE L'INTERFACE
+        # 1. INITIALISATION DU CLIENT BACKEND
         # ------------------------------------------
 
-        selected_interface = select_network_interface()
-
-        logger.info(
-            "Source de capture : %s",
-            selected_interface.capture_source,
+        backend_client = BackendClient(
+            backend_url=settings.backend_url,
+            collector_key=settings.collector_key,
+            request_timeout=settings.request_timeout,
         )
 
+        logger.info("BackendClient initialisé.")
+
         # ------------------------------------------
-        # 2. INITIALISATION DES COMPOSANTS
+        # 2. INITIALISATION DU GESTIONNAIRE D'ÉTAT
         # ------------------------------------------
 
         state_manager = CollectorStateManager()
 
-        flow_handler = FlowHandler(
-            # Contien la méthode process() Transforme un NFlow en dict et ajoute ses métadonnées.
-            collector_id=settings.collector_id
-        )
-
-        flow_buffer = FlowBuffer(
-            # put(), peek_batch(), acknowledge()
-            max_size=settings.buffer_max_size
-        )
-
-        logger.info("Gestionnaire d'état initialisé.")
-        logger.info("FlowHandler initialisé.")
-        logger.info("Buffer initialisé.")
-
-        # ------------------------------------------
-        # 3. INITIALISATION DU PUBLISHER HTTP
-        # ------------------------------------------
-
-        publisher = HTTPFlowPublisher(
-            # publish_batch(), send_from_buffer()
-            backend_url=settings.backend_url,
-            request_timeout=settings.request_timeout,
-            max_retries=3,
-            initial_delay=1.0,
-        )
-
-        publisher_worker = PublisherWorker(
-            publisher=publisher,
-            buffer=flow_buffer,
-            batch_size=settings.batch_size,
-            interval=1.0,
+        logger.info(
+            "Gestionnaire d'état initialisé : %s",
+            state_manager.state.value,
         )
 
         # ------------------------------------------
-        # 4. INITIALISATION DU CALLBACK
-        # ------------------------------------------
-
-        handle_flow = create_flow_handler(
-            flow_handler,
-            flow_buffer,
-        )
-
-        # ------------------------------------------
-        # 5. INITIALISATION DU SERVICE NFSTREAM
+        # 3. INITIALISATION DU SERVICE NFSTREAM
         # ------------------------------------------
 
         capture_service = NFStreamCaptureService(
@@ -208,151 +105,141 @@ def main():
             on_flow=handle_flow,
         )
 
-        # ------------------------------------------
-        # 6. DEMARRAGE DU PUBLISHER
-        # ------------------------------------------
-
-        publisher_worker.start()
-        worker_started = True
-
-        logger.info("Publisher worker démarré.")
+        logger.info("NFStreamCaptureService initialisé.")
 
         # ------------------------------------------
-        # 7. DEMARRAGE DE LA CAPTURE
+        # 4. INITIALISATION DU GESTIONNAIRE DE COMMANDES
         # ------------------------------------------
 
-        capture_service.start(
-            selected_interface.capture_source,
-            CollectorState.MONITORING,
+        command_handler = CommandHandler(
+            backend_client=backend_client,
+            capture_service=capture_service,
+            state_manager=state_manager,
         )
 
-        capture_started = True
+        logger.info("CommandHandler initialisé.")
 
-        logger.info("Capture démarrée.")
-        logger.info("État actuel : %s", state_manager.state.value)
+        # ------------------------------------------
+        # 5. PREMIER HEARTBEAT
+        # ------------------------------------------
 
-        print("\n========================================")
-        print(" COLLECTOR EN FONCTIONNEMENT")
-        print("========================================")
-        print(f"Interface : {selected_interface.name}")
-        print(f"État      : {state_manager.state.value}")
-        print("\nAppuyez sur Entrée pour arrêter...")
-        
-        input()
+        backend_client.send_heartbeat(
+            collector_id=settings.collector_db_id,
+            status=state_manager.state.value,
+            current_interface=None,
+        )
+
+        logger.info("Premier heartbeat envoyé au backend.")
+
+        # ------------------------------------------
+        # 6. BOUCLE DE POLLING
+        # ------------------------------------------
+
+        logger.info("Le collecteur attend les commandes du backend.")
+
+        while True:
+
+            # 6.1 Actualisation de l'état du collecteur
+
+            try:
+                backend_client.send_heartbeat(
+                    collector_id=settings.collector_db_id,
+                    status=state_manager.state.value,
+                    current_interface=command_handler.current_interface,
+                )
+
+            except BackendAPIError as exc:
+                logger.error("Échec du heartbeat : %s", exc)
+
+            # 6.2 Récupération des commandes
+
+            try:
+                commands = backend_client.get_pending_commands(limit=1)
+
+                if not commands:
+                    logger.debug("Aucune commande disponible.")
+
+                else:
+                    command_data = commands[0]
+
+                    logger.info(
+                        "Nouvelle commande reçue : #%s - %s",
+                        command_data.get("id"),
+                        command_data.get("command"),
+                    )
+
+                    # 6.3 Exécution de la commande
+
+                    command_handler.handle(command_data)
+
+            except BackendAPIError as exc:
+                logger.error(
+                    "Erreur de communication avec le backend : %s",
+                    exc,
+                )
+
+            except Exception:
+                logger.exception(
+                    "Erreur inattendue dans la boucle de polling."
+                )
+
+            # 6.4 Attente avant le prochain polling
+
+            time.sleep(settings.command_poll_interval)
 
     except KeyboardInterrupt:
-        logger.warning(
-            "Interruption clavier reçue."
-        )
+
+        logger.warning("Interruption clavier reçue.")
 
     except Exception:
+
         logger.exception(
-            "Une erreur est survenue dans le collector."
+            "Une erreur est survenue pendant le démarrage du collector."
         )
 
     finally:
 
         # ------------------------------------------
-        # 8. ARRET DE LA CAPTURE
+        # 7. ARRÊT LOCAL DE NFSTREAM
         # ------------------------------------------
 
-        if capture_started and capture_service is not None:
+        if (
+            capture_service is not None
+            and state_manager is not None
+            and state_manager.is_capturing()
+        ):
 
-            logger.info("Arrêt de la capture demandé...")
+            logger.warning(
+                "Arrêt local de NFStream demandé..."
+            )
 
             try:
                 stopped = capture_service.stop(timeout=15)
 
                 if stopped:
-                    logger.info("Capture arrêtée correctement.")
+                    logger.info("Capture locale arrêtée.")
+
                 else:
-                    logger.warning(
-                        "La capture n'a pas confirmé son arrêt."
+                    logger.error(
+                        "L'arrêt de la capture n'a pas été confirmé."
                     )
 
             except Exception:
                 logger.exception(
-                    "Erreur pendant l'arrêt de la capture."
+                    "Erreur pendant l'arrêt de NFStream."
                 )
 
         # ------------------------------------------
-        # 9. VIDAGE DU BUFFER
+        # 8. FERMETURE DU CLIENT HTTP
         # ------------------------------------------
 
-        if worker_started and publisher_worker is not None:
+        if backend_client is not None:
+            backend_client.close()
+            logger.info("Connexion HTTP fermée.")
 
+        if state_manager is not None:
             logger.info(
-                "Attente de l'envoi des flows restants..."
-            )
-
-            # Le publisher continue de fonctionner pendant
-            # cette période afin de vider le buffer.
-            flush_timeout = 20
-            deadline = time.monotonic() + flush_timeout
-
-            while (
-                not flow_buffer.is_empty
-                and time.monotonic() < deadline
-            ):
-                time.sleep(0.2)
-
-            if flow_buffer.is_empty:
-                logger.info(
-                    "Tous les flows ont été envoyés."
-                )
-            else:
-                logger.warning(
-                    "Certains flows restent dans le buffer : %s",
-                    flow_buffer.get_stats(),
-                )
-
-        # ------------------------------------------
-        # 10. ARRET DU PUBLISHER
-        # ------------------------------------------
-
-        if worker_started and publisher_worker is not None:
-
-            logger.info("Arrêt du publisher worker...")
-
-            try:
-                stopped = publisher_worker.stop(timeout=35)
-
-                if stopped:
-                    logger.info("Publisher worker arrêté.")
-                else:
-                    logger.warning(
-                        "Le publisher worker n'a pas confirmé son arrêt."
-                    )
-
-            except Exception:
-                logger.exception(
-                    "Erreur pendant l'arrêt du publisher."
-                )
-
-        # ------------------------------------------
-        # 11. FERMETURE DE LA SESSION HTTP
-        # ------------------------------------------
-
-        if publisher is not None:
-            publisher.close()
-
-        # ------------------------------------------
-        # 12. STATISTIQUES FINALES
-        # ------------------------------------------
-
-        if "flow_buffer" in locals():
-
-            logger.info("========== STATISTIQUES FINALES ==========")
-
-            logger.info(
-                "Buffer : %s",
-                flow_buffer.get_stats(),
-            )
-
-        if "state_manager" in locals():
-
-            logger.info(
-                "État final : %s",
+                "État local final : %s",
                 state_manager.state.value,
             )
 
@@ -360,7 +247,7 @@ def main():
 
 
 # --------------------------------------------------
-# POINT D'ENTREE
+# POINT D'ENTRÉE
 # --------------------------------------------------
 
 if __name__ == "__main__":

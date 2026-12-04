@@ -19,7 +19,8 @@ class Settings:
     Configuration centralisée du collector.
     """
 
-    collector_id: str
+    collector_db_id: int
+    collector_key: str
     backend_url: str
 
     request_timeout: int
@@ -37,9 +38,12 @@ def load_settings() -> Settings:
     """
 
     settings = Settings(
-        collector_id=os.getenv(
-            "COLLECTOR_ID",
-            "collector-local-01"
+        collector_db_id=int(
+            os.getenv("COLLECTOR_DB_ID", "1")
+        ),
+
+        collector_key=os.getenv(
+            "COLLECTOR_KEY", ""
         ),
 
         backend_url=os.getenv(
@@ -68,10 +72,14 @@ def load_settings() -> Settings:
             "INFO"
         ).upper()
     )
+     # Vérifications
+    if settings.collector_db_id <= 0:
+        raise ValueError(
+            "COLLECTOR_DB_ID doit être un entier strictement positif."
+        )
 
-    # Vérification des paramètres
-    if not settings.collector_id:
-        raise ValueError("COLLECTOR_ID ne peut pas être vide.")
+    if not settings.collector_key.strip():
+        raise ValueError("COLLECTOR_KEY ne peut pas être vide.")
 
     if not settings.backend_url.startswith(("http://", "https://")):
         raise ValueError("BACKEND_URL doit commencer par http:// ou https://.")
