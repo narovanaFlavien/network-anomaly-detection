@@ -6,6 +6,13 @@ from app.repositories.collector_repository import CollectorRepository
 from app.repositories.collector_command_repository import (
     CollectorCommandRepository,
 )
+from app.schemas.capture_session import CaptureSessionCreate
+
+from app.services.collector_service import CollectorService
+
+from app.repositories.capture_session_repository import (
+    CaptureSessionRepository,
+)
 
 
 class CollectorCommandService:
@@ -99,6 +106,119 @@ class CollectorCommandService:
                 raise ValueError(
                     "Le collector n'est pas en mode TRAINING."
                 )
+
+
+    def _apply_successful_command(
+        self,
+        collector_id: int,
+        command: CollectorCommand,
+        result: dict | None,
+    ):
+        result = dict(result or {})
+
+        collector_service = CollectorService(self.db)
+
+        # -----------------------------------------
+        # START MONITORING / START TRAINING
+        # -----------------------------------------
+
+        if command.command in self.START_COMMANDS:
+
+            mode = (
+                "MONITORING"
+                if command.command == "START_MONITORING"
+                else "TRAINING"
+            )
+
+            interface_name = command.payload["interface_name"] if command.payload else "Tsa misy"
+
+            session_data = CaptureSessionCreate(
+                collector_id=collector_id,
+                mode=mode,
+                interface_name=interface_name,
+            )
+
+            session = collector_service.start_session(session_data)
+
+            result["session_id"] = session.id
+            result["mode"] = mode
+            result["interface_name"] = interface_name
+
+        # -----------------------------------------
+        # STOP MONITORING / STOP TRAINING
+        # -----------------------------------------
+
+        elif command.command in self.STOP_COMMANDS:
+
+            expected_mode = (
+                "MONITORING"
+                if command.command == "STOP_MONITORING"
+                else "TRAINING"
+            )
+
+            session_repository = CaptureSessionRepository(self.db)
+
+            active_session = session_repository.get_active_by_collector(
+                collector_id
+            )
+
+            if active_session is None:
+                raise ValueError(
+                    "Aucune session active n'a été trouvée."
+                )
+
+            if active_session.mode != expected_mode:
+                raise ValueError(
+                    f"La session active n'est pas en mode {expected_mode}."
+                )
+
+            collector_service.stop_session(
+                collector_id=collector_id,
+                session_id=active_session.id,
+            )
+
+            result["session_id"] = active_session.id
+            result["mode"] = expected_mode
+
+        # -----------------------------------------
+        # GET STATUS
+        # -----------------------------------------
+
+        elif command.command == "GET_STATUS":
+
+            collector_status = result.get("status")
+
+            allowed_statuses = {
+                "STOPPED",
+                "IDLE",
+                "MONITORING",
+                "TRAINING",
+                "ERROR",
+            }
+
+            if collector_status not in allowed_statuses:
+                raise ValueError(
+                    "Le résultat GET_STATUS doit contenir "
+                    "un statut valide du collector."
+                )
+
+            current_interface = result.get("current_interface")
+
+            if (
+                current_interface is not None
+                and not isinstance(current_interface, str)
+            ):
+                raise ValueError(
+                    "current_interface doit être une chaîne ou null."
+                )
+
+            collector_service.heartbeat(
+                collector_id=collector_id,
+                status=collector_status,
+                current_interface=current_interface,
+            )
+
+        return result
 
     # --------------------------------------------------
     # Create command
@@ -231,10 +351,19 @@ class CollectorCommandService:
             )
 
         try:
+            final_result = result
+
+            # Appliquer les effets métier uniquement si la commande réussit.
+            if status == "COMPLETED":
+                final_result = self._apply_successful_command(
+                    collector_id=collector_id,
+                    command=command,
+                    result=result,
+                )
             updated_command = self.command_repository.update_result(
                 command=command,
                 status=status,
-                result=result,
+                result=final_result,
                 error_message=error_message,
             )
 
