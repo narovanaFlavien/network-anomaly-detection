@@ -17,6 +17,8 @@ from src.capture.state_manager import (
 )
 
 from src.capture.nfstream_service import NFStreamCaptureService
+from src.processing.flow_handler import FlowHandler
+from src.publisher.buffer import FlowBuffer
 
 
 # --------------------------------------------------
@@ -29,29 +31,8 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 
-logger = logging.getLogger("collector")
-
-
-# --------------------------------------------------
-# CALLBACK PROVISOIRE DES FLOWS
-# --------------------------------------------------
-
-def handle_flow(flow):
-    """
-    Callback temporaire appelé par NFStream.
-
-    Le traitement et la publication des flows seront
-    réintégrés dans les prochaines étapes.
-    """
-
-    logger.debug(
-        "Flow capturé : src=%s:%s -> dst=%s:%s",
-        flow.src_ip,
-        flow.src_port,
-        flow.dst_ip,
-        flow.dst_port,
-    )
-
+logger = logging.getLogger("collector")        
+ 
 
 # --------------------------------------------------
 # BOUCLE PRINCIPALE
@@ -70,6 +51,8 @@ def main():
     capture_service = None
     command_handler = None
     state_manager = None
+    flow_handler = None
+    flow_buffer = None
 
     try:
 
@@ -97,6 +80,50 @@ def main():
         )
 
         # ------------------------------------------
+        # INITIALISATION DU TRAITEMENT DES FLOWS
+        # ------------------------------------------
+
+        flow_handler = FlowHandler()
+
+        flow_buffer = FlowBuffer(
+            max_size=settings.buffer_max_size
+        )
+
+        logger.info("FlowHandler initialisé.")
+        logger.info("FlowBuffer initialisé.")
+
+        def handle_flow(flow):
+            """
+            Traite un flow NFStream et le place dans le buffer.
+            """
+
+            try:
+                processed_flow = flow_handler.process(flow)
+
+                accepted = flow_buffer.put(processed_flow)
+
+                if accepted:
+                    stats = flow_buffer.get_stats()
+
+                    logger.info(
+                        "Flow #%s ajouté au buffer (%s/%s).",
+                        processed_flow["flow_sequence"],
+                        stats["size"],
+                        stats["max_size"],
+                    )
+
+                else:
+                    logger.error(
+                        "Flow #%s perdu : buffer plein.",
+                        processed_flow["flow_sequence"],
+                    )
+
+            except Exception:
+                logger.exception(
+                    "Impossible de traiter le flow reçu par NFStream."
+                )
+
+        # ------------------------------------------
         # 3. INITIALISATION DU SERVICE NFSTREAM
         # ------------------------------------------
 
@@ -115,6 +142,7 @@ def main():
             backend_client=backend_client,
             capture_service=capture_service,
             state_manager=state_manager,
+            flow_handler=flow_handler,
         )
 
         logger.info("CommandHandler initialisé.")
@@ -241,6 +269,12 @@ def main():
             logger.info(
                 "État local final : %s",
                 state_manager.state.value,
+            )
+
+        if flow_buffer is not None:
+            logger.info(
+                "Statistiques finales du buffer : %s",
+                flow_buffer.get_stats(),
             )
 
         logger.info("Arrêt du collector terminé.")

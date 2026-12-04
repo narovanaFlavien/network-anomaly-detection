@@ -8,6 +8,7 @@ from src.capture.state_manager import (
 )
 from src.capture.nfstream_service import NFStreamCaptureService
 from src.interfaces.interface_service import get_network_interface
+from src.processing.flow_handler import FlowHandler
 
 
 logger = logging.getLogger(__name__)
@@ -27,10 +28,12 @@ class CommandHandler:
         backend_client: BackendClient,
         capture_service: NFStreamCaptureService,
         state_manager: CollectorStateManager,
+        flow_handler: FlowHandler,
     ):
         self.backend_client = backend_client
         self.capture_service = capture_service
         self.state_manager = state_manager
+        self.flow_handler = flow_handler
 
         self.current_interface = None
         self.active_session_id = None
@@ -185,6 +188,9 @@ class CommandHandler:
             raise CommandExecutionError(
                 f"L'interface {interface_name} n'est pas utilisable."
             )
+
+        # Nouvelle capture : recommencer la séquence à 1.
+        self.flow_handler.reset_sequence()
 
         # Démarrage réel de NFStream.
         self.capture_service.start(
