@@ -19,6 +19,8 @@ from src.capture.state_manager import (
 from src.capture.nfstream_service import NFStreamCaptureService
 from src.processing.flow_handler import FlowHandler
 from src.publisher.buffer import FlowBuffer
+from src.publisher.http_publisher import HTTPFlowPublisher
+from src.publisher.publisher_worker import PublisherWorker
 
 
 # --------------------------------------------------
@@ -53,6 +55,8 @@ def main():
     state_manager = None
     flow_handler = None
     flow_buffer = None
+    publisher = None
+    publisher_worker = None
 
     try:
 
@@ -123,6 +127,13 @@ def main():
                     "Impossible de traiter le flow reçu par NFStream."
                 )
 
+        publisher = HTTPFlowPublisher(
+            backend_url=settings.backend_url,
+            collector_key=settings.collector_key,
+            request_timeout=settings.request_timeout,
+        )
+
+        logger.info("HTTPFlowPublisher initialisé.")
         # ------------------------------------------
         # 3. INITIALISATION DU SERVICE NFSTREAM
         # ------------------------------------------
@@ -138,15 +149,53 @@ def main():
         # 4. INITIALISATION DU GESTIONNAIRE DE COMMANDES
         # ------------------------------------------
 
+        # La variable sera affectée juste après.
+        command_handler = None
+
+        publisher_worker = PublisherWorker(
+            publisher=publisher,
+            buffer=flow_buffer,
+            collector_id=settings.collector_db_id,
+            session_id_provider=lambda: (
+                command_handler.active_session_id
+                if command_handler is not None
+                else None
+            ),
+            batch_size=settings.batch_size,
+            interval=1.0,
+        )
+
         command_handler = CommandHandler(
             backend_client=backend_client,
             capture_service=capture_service,
             state_manager=state_manager,
             flow_handler=flow_handler,
+            publisher_worker=publisher_worker,
         )
 
-        logger.info("CommandHandler initialisé.")
+        publisher_worker.start()
+        # command_handler = CommandHandler(
+        #     backend_client=backend_client,
+        #     capture_service=capture_service,
+        #     state_manager=state_manager,
+        #     flow_handler=flow_handler,
+        # )
 
+        # logger.info("CommandHandler initialisé.")
+
+
+        # publisher_worker = PublisherWorker(
+        #     publisher=publisher,
+        #     buffer=flow_buffer,
+        #     collector_id=settings.collector_db_id,
+        #     session_id_provider=lambda: command_handler.active_session_id,
+        #     batch_size=settings.batch_size,
+        #     interval=1.0,
+        # )
+
+        # publisher_worker.start()
+
+        logger.info("PublisherWorker initialisé.")
         # ------------------------------------------
         # 5. PREMIER HEARTBEAT
         # ------------------------------------------
@@ -256,6 +305,28 @@ def main():
                 logger.exception(
                     "Erreur pendant l'arrêt de NFStream."
                 )
+        # ------------------------------------------
+        # ARRÊT DU PUBLISHER WORKER
+        # ------------------------------------------
+
+        if publisher_worker is not None:
+            stopped = publisher_worker.stop(timeout=15)
+
+            if stopped:
+                logger.info("PublisherWorker arrêté.")
+            else:
+                logger.error(
+                    "Le PublisherWorker n'a pas pu être arrêté."
+                )
+
+
+        # ------------------------------------------
+        # FERMETURE DU PUBLISHER
+        # ------------------------------------------
+
+        if publisher is not None:
+            publisher.close()
+
 
         # ------------------------------------------
         # 8. FERMETURE DU CLIENT HTTP

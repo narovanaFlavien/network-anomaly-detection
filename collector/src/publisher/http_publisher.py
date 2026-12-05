@@ -13,12 +13,16 @@ class HTTPFlowPublisher:
     def __init__(
         self,
         backend_url: str,
+        collector_key: str,
         request_timeout: int = 10,
         max_retries: int = 3,
         initial_delay: float = 1.0,
     ):
+        if not collector_key.strip():
+            raise ValueError("La clé du collector ne peut pas être vide.")
+        
         self.endpoint = (
-            f"{backend_url.rstrip('/')}/api/v1/flows/batch"
+            f"{backend_url.rstrip('/')}/api/v1/collector/flows"
         )
 
         self.request_timeout = request_timeout
@@ -27,7 +31,19 @@ class HTTPFlowPublisher:
 
         self.session = requests.Session()
 
-    def publish_batch(self, batch: list) -> bool:
+        # Authentification auprès du backend
+        self.session.headers.update({
+            "X-Collector-Key": collector_key,
+            "Accept": "application/json",
+        })
+
+
+    def publish_batch(
+            self,
+            batch: list,
+            collector_id: int,
+            capture_session_id: int,
+        ) -> bool:
         """
         Envoie un lot de flows au backend.
 
@@ -38,8 +54,16 @@ class HTTPFlowPublisher:
         if not batch:
             return True
 
+        if collector_id <= 0 or capture_session_id <= 0:
+            raise ValueError(
+                "Les identifiants du collector et de la session "
+                "doivent être strictement positifs."
+            )
+
         payload = {
-            "flows": batch
+            "collector_id": collector_id,
+            "capture_session_id": capture_session_id,
+            "flows": batch,
         }
 
         for attempt in range(1, self.max_retries + 1):
@@ -53,8 +77,11 @@ class HTTPFlowPublisher:
                 response.raise_for_status()
 
                 logger.info(
-                    "Lot envoyé avec succès : %d flows",
+                    "Lot envoyé avec succès : %d flows "
+                    "(collector=%d, session=%d)",
                     len(batch),
+                    collector_id,
+                    capture_session_id,
                 )
 
                 return True
@@ -107,7 +134,10 @@ class HTTPFlowPublisher:
     def send_from_buffer(
         self,
         buffer: FlowBuffer,
+        collector_id: int,
+        capture_session_id: int,
         batch_size: int = 100,
+
     ) -> bool:
         """
         Récupère un lot, l'envoie et le supprime
@@ -120,7 +150,11 @@ class HTTPFlowPublisher:
             logger.debug("Aucun flow à envoyer.")
             return True
 
-        success = self.publish_batch(batch)
+        success = self.publish_batch(
+            batch=batch,
+            collector_id=collector_id,
+            capture_session_id=capture_session_id,
+        )
 
         if not success:
             logger.warning(
@@ -147,3 +181,4 @@ class HTTPFlowPublisher:
 
     def close(self):
         self.session.close()
+        logger.info("Session HTTP du Publisher fermée.")

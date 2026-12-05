@@ -9,6 +9,7 @@ from src.capture.state_manager import (
 from src.capture.nfstream_service import NFStreamCaptureService
 from src.interfaces.interface_service import get_network_interface
 from src.processing.flow_handler import FlowHandler
+from src.publisher.publisher_worker import PublisherWorker
 
 
 logger = logging.getLogger(__name__)
@@ -29,11 +30,13 @@ class CommandHandler:
         capture_service: NFStreamCaptureService,
         state_manager: CollectorStateManager,
         flow_handler: FlowHandler,
+        publisher_worker: PublisherWorker,
     ):
         self.backend_client = backend_client
         self.capture_service = capture_service
         self.state_manager = state_manager
         self.flow_handler = flow_handler
+        self.publisher_worker = publisher_worker
 
         self.current_interface = None
         self.active_session_id = None
@@ -215,43 +218,90 @@ class CommandHandler:
     # ARRÊT DE CAPTURE
     # --------------------------------------------------
 
+    
     def _stop_capture(
         self,
         expected_mode: CollectorState,
     ) -> dict:
         """
-        Arrête NFStream si le mode actif correspond
-        à la commande reçue.
+        Arrête NFStream, vide le buffer puis prépare
+        la confirmation d'arrêt au backend.
         """
 
         current_state = self.state_manager.state
 
-        if current_state != expected_mode:
+        # Cas 1 : une capture est encore active.
+        if current_state == expected_mode:
+
+            stopped = self.capture_service.stop(timeout=15)
+
+            if not stopped:
+                raise CommandExecutionError(
+                    "L'arrêt de NFStream n'a pas été confirmé."
+                )
+
+            if self.state_manager.state != CollectorState.IDLE:
+                raise CommandExecutionError(
+                    "NFStream s'est arrêté, mais le collecteur "
+                    "n'est pas revenu à l'état IDLE."
+                )
+
+            logger.info("Capture arrêtée.")
+
+        # Cas 2 : NFStream est déjà arrêté, mais une session
+        # backend est toujours active. Cela peut arriver si
+        # une précédente tentative de vidage a échoué.
+        elif (
+            current_state == CollectorState.IDLE
+            and self.active_session_id is not None
+        ):
+            logger.warning(
+                "La capture est déjà arrêtée. "
+                "Nouvelle tentative de vidage du buffer."
+            )
+
+        else:
             raise CommandExecutionError(
                 f"Impossible d'arrêter : état actuel "
                 f"{current_state.value}, état attendu "
                 f"{expected_mode.value}."
             )
 
-        stopped = self.capture_service.stop(timeout=15)
-
-        if not stopped:
+        # Une session backend est indispensable pour publier.
+        if self.active_session_id is None:
             raise CommandExecutionError(
-                "L'arrêt de NFStream n'a pas été confirmé."
+                "Impossible de vider le buffer : "
+                "aucune session backend active."
             )
 
-        if self.state_manager.state != CollectorState.IDLE:
+        # Vidage complet du buffer avant la clôture
+        # de la session côté backend.
+        logger.info(
+            "Vidage du buffer pour la session #%d...",
+            self.active_session_id,
+        )
+
+        flushed = self.publisher_worker.flush(
+            session_id=self.active_session_id,
+            timeout=60.0,
+        )
+
+        if not flushed:
             raise CommandExecutionError(
-                "NFStream s'est arrêté, mais le collecteur "
-                "n'est pas revenu à l'état IDLE."
+                "Impossible de vider complètement le buffer. "
+                "La session backend reste ouverte."
             )
 
-        logger.info("Capture arrêtée.")
+        logger.info(
+            "Tous les flows ont été transmis au backend."
+        )
 
         return {
             "status": CollectorState.IDLE.value,
             "current_interface": None,
+            "flows_flushed": True,
         }
+
 
     # --------------------------------------------------
     # ÉTAT DU COLLECTEUR
@@ -298,3 +348,5 @@ class CommandHandler:
             status="FAILED",
             error_message=error_message,
         )
+
+    
