@@ -194,11 +194,38 @@ def evaluate_custom_model(
         )
 
         # Enregistrer les métriques dans la base de données
+        # Enregistrer les métriques
         run.metrics = result
+
+        # Critères initiaux d'acceptation
+        report = result["classification_report"]
+
+        accepted = (
+            result["f1_macro"] >= 0.90
+            and report["NORMAL"]["recall"] >= 0.90
+            and report["SSH"]["recall"] >= 0.90
+            and report["PORT_SCAN"]["recall"] >= 0.90
+        )
+
+        if accepted:
+            repository.update_status(
+                run,
+                status="COMPLETED",
+                error_message=None,
+            )
+        else:
+            repository.update_status(
+                run,
+                status="REJECTED",
+                error_message="Les critères de performance du modèle ne sont pas atteints.",
+            )
+
         db.commit()
 
         return {
             "message": "Évaluation terminée.",
+            "accepted": accepted,
+            "training_status": run.status,
             **result,
         }
 
