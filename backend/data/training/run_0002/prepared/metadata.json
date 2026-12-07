@@ -1,0 +1,25 @@
+{
+    "run_id": 2,
+    "number_of_features": 46,
+    "total_flows": 3207,
+    "duplicates_removed": 97,
+    "test_size": 0.2,
+    "random_state": 42,
+    "class_distribution": {
+        "SSH": 1500,
+        "PORT_SCAN": 1434,
+        "NORMAL": 273
+    },
+    "train_samples": 2565,
+    "test_samples": 642,
+    "train_distribution": {
+        "SSH": 1200,
+        "PORT_SCAN": 1147,
+        "NORMAL": 218
+    },
+    "test_distribution": {
+        "SSH": 300,
+        "PORT_SCAN": 287,
+        "NORMAL": 55
+    }
+}
