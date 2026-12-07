@@ -1,0 +1,72 @@
+{
+    "run_id": 2,
+    "evaluation_status": "COMPLETED",
+    "test_samples": 642,
+    "accuracy": 0.9984423676012462,
+    "precision_macro": 0.9940476190476191,
+    "recall_macro": 0.9988385598141697,
+    "f1_macro": 0.9964152634309702,
+    "f1_weighted": 0.9984480247728278,
+    "classification_report": {
+        "NORMAL": {
+            "precision": 0.9821428571428571,
+            "recall": 1.0,
+            "f1-score": 0.990990990990991,
+            "support": 55.0
+        },
+        "SSH": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 300.0
+        },
+        "PORT_SCAN": {
+            "precision": 1.0,
+            "recall": 0.9965156794425087,
+            "f1-score": 0.9982547993019197,
+            "support": 287.0
+        },
+        "accuracy": 0.9984423676012462,
+        "macro avg": {
+            "precision": 0.9940476190476191,
+            "recall": 0.9988385598141697,
+            "f1-score": 0.9964152634309702,
+            "support": 642.0
+        },
+        "weighted avg": {
+            "precision": 0.9984701824655096,
+            "recall": 0.9984423676012462,
+            "f1-score": 0.9984480247728278,
+            "support": 642.0
+        }
+    },
+    "confusion_matrix": {
+        "labels": [
+            "NORMAL",
+            "SSH",
+            "PORT_SCAN"
+        ],
+        "values": [
+            [
+                55,
+                0,
+                0
+            ],
+            [
+                0,
+                300,
+                0
+            ],
+            [
+                1,
+                0,
+                286
+            ]
+        ]
+    },
+    "classes": [
+        "NORMAL",
+        "SSH",
+        "PORT_SCAN"
+    ]
+}

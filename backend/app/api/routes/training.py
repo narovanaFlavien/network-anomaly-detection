@@ -10,6 +10,7 @@ from app.repositories.training_run_repository import (
     TrainingRunRepository,
 )
 
+from app.ml.evaluation_service import EvaluationService
 
 from fastapi import Request
 from app.ml.dataset_builder import DatasetBuilder
@@ -50,7 +51,6 @@ def get_training_run(
             status_code=404,
             detail=str(exc),
         )
-
 
 @router.post("/{run_id}/prepare")
 def prepare_training_dataset(
@@ -96,7 +96,6 @@ def prepare_training_dataset(
 
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-
 
 @router.post("/{run_id}/train")
 def train_custom_model(
@@ -157,4 +156,66 @@ def train_custom_model(
         raise HTTPException(
             status_code=500,
             detail=f"Échec de l'entraînement : {str(exc)}",
+        )
+
+
+@router.post("/{run_id}/evaluate")
+def evaluate_custom_model(
+    run_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    repository = TrainingRunRepository(db)
+
+    run = repository.get_by_id(run_id)
+
+    if run is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Session d'apprentissage introuvable.",
+        )
+
+    if run.status != "EVALUATING":
+        raise HTTPException(
+            status_code=409,
+            detail="La session doit être au statut EVALUATING.",
+        )
+
+    try:
+        raw_features = (
+            request.app.state.extra_trees_service.raw_feature_names
+        )
+
+        service = EvaluationService()
+
+        result = service.evaluate(
+            run_id=run_id,
+            raw_feature_names=raw_features,
+        )
+
+        # Enregistrer les métriques dans la base de données
+        run.metrics = result
+        db.commit()
+
+        return {
+            "message": "Évaluation terminée.",
+            **result,
+        }
+
+    except Exception as exc:
+        db.rollback()
+
+        run = repository.get_by_id(run_id)
+
+        if run is not None:
+            repository.update_status(
+                run,
+                status="FAILED",
+                error_message=str(exc),
+            )
+            db.commit()
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Échec de l'évaluation : {str(exc)}",
         )
