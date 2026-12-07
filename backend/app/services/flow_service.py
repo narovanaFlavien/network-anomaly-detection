@@ -5,19 +5,138 @@ from app.repositories.collector_repository import CollectorRepository
 from app.repositories.capture_session_repository import (
     CaptureSessionRepository,
 )
+from app.repositories.alert_repository import AlertRepository
+from app.repositories.ml_model_repository import MLModelRepository
+
 from app.schemas.flow import FlowBatchRequest
+from app.schemas.alert import AlertCreate
 
 
 class FlowService:
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, ml_service):
         self.db = db
+        self.ml_service = ml_service
+
         self.collectors = CollectorRepository(db)
         self.sessions = CaptureSessionRepository(db)
+        self.alerts = AlertRepository(db)
+        self.ml_models = MLModelRepository(db)
+
+    @staticmethod
+    def _get_protocol_name(protocol: int) -> str:
+        protocols = {
+            1: "ICMP",
+            6: "TCP",
+            17: "UDP",
+            58: "ICMPv6",
+        }
+
+        return protocols.get(
+            protocol,
+            f"IP-{protocol}",
+        )
+
+    @staticmethod
+    def _get_alert_details(predicted_class: str):
+        """
+        Retourne la gravité et le message associés
+        à la classe prédite.
+        """
+
+        details = {
+            "SSH": {
+                "severity": "MEDIUM",
+                "message": (
+                    "Communication SSH détectée. "
+                    "Cette activité est signalée pour surveillance."
+                ),
+            },
+            "PORT_SCAN": {
+                "severity": "HIGH",
+                "message": (
+                    "Comportement caractéristique d'un scan "
+                    "de ports détecté."
+                ),
+            },
+            "UNKNOWN": {
+                "severity": "LOW",
+                "message": (
+                    "Classification incertaine. "
+                    "Le flow nécessite une vérification."
+                ),
+            },
+        }
+
+        return details.get(predicted_class)
+
+    def _create_alert(
+        self,
+        flow,
+        prediction: dict,
+        session_id: int,
+        model_id: int,
+    ):
+        predicted_class = prediction["predicted_class"]
+
+        # NORMAL ne génère pas d'alerte
+        if predicted_class == "NORMAL":
+            return None
+
+        details = self._get_alert_details(predicted_class)
+
+        if details is None:
+            raise ValueError(
+                f"Classe prédite non prise en charge : "
+                f"{predicted_class}"
+            )
+
+        # Données du flow au format JSON
+        flow_data = flow.model_dump(mode="json")
+
+        # Informations utiles pour analyser l'alerte
+        flow_summary = {
+            "flow_sequence": flow.flow_sequence,
+            "captured_at": flow_data["captured_at"],
+            "raw_predicted_class": prediction[
+                "raw_predicted_class"
+            ],
+            "probabilities": prediction["probabilities"],
+            "features": {
+                feature: flow_data.get(feature)
+                for feature in self.ml_service.raw_feature_names
+            },
+        }
+
+        alert_data = AlertCreate(
+            session_id=session_id,
+            model_id=model_id,
+
+            src_ip=str(flow.src_ip),
+            dst_ip=str(flow.dst_ip),
+
+            src_port=flow.src_port,
+            dst_port=flow.dst_port,
+
+            protocol=self._get_protocol_name(flow.protocol),
+
+            predicted_class=predicted_class,
+            confidence=prediction["confidence"],
+
+            severity=details["severity"],
+            message=details["message"],
+
+            flow_summary=flow_summary,
+        )
+
+        return self.alerts.create(alert_data)
 
     def ingest_batch(self, data: FlowBatchRequest):
+
         # 1. Vérifier le collector
-        collector = self.collectors.get_by_id(data.collector_id)
+        collector = self.collectors.get_by_id(
+            data.collector_id
+        )
 
         if collector is None:
             raise LookupError("Collector introuvable.")
@@ -43,7 +162,7 @@ class FlowService:
                 "pour une session inactive."
             )
 
-        # 5. Vérifier les numéros de séquence dans le lot
+        # 5. Vérifier les séquences dans le lot
         sequences = [
             flow.flow_sequence
             for flow in data.flows
@@ -54,14 +173,79 @@ class FlowService:
                 "Le lot contient des flow_sequence dupliqués."
             )
 
-        # 6. Enregistrer le nombre de flows reçus
+        # 6. Récupérer le modèle actif associé au service chargé
+        active_model = self.ml_models.get_default_active()
+
+        if active_model is None:
+            raise RuntimeError(
+                "Aucun modèle Extra Trees par défaut actif "
+                "dans ml_models. Exécute scripts/init_collector.py."
+            )
+
+        # Sauvegarder les identifiants avant de terminer
+        # la transaction de lecture.
+        session_id = session.id
+        model_id = active_model.id
+
         received_count = len(data.flows)
+        processed_count = 0
+        alerts_created = 0
 
         try:
+            # --------------------------------------------------
+            # 1. Terminer la transaction de lecture
+            # --------------------------------------------------
+
+            self.db.commit()
+
+            # --------------------------------------------------
+            # 2. Effectuer toutes les prédictions ML
+            # --------------------------------------------------
+
+            predictions = []
+
+            for flow in data.flows:
+
+                prediction = self.ml_service.predict_flow(flow)
+
+                predictions.append(prediction)
+                processed_count += 1
+
+            # --------------------------------------------------
+            # 3. Enregistrer les alertes
+            # --------------------------------------------------
+
+            for flow, prediction in zip(data.flows, predictions):
+
+                alert = self._create_alert(
+                    flow=flow,
+                    prediction=prediction,
+                    session_id=session_id,
+                    model_id=model_id,
+                )
+
+                if alert is not None:
+                    alerts_created += 1
+
+            # --------------------------------------------------
+            # 4. Mettre à jour la session
+            # --------------------------------------------------
+
+            session = self.sessions.get_by_id(session_id)
+
+            if session is None:
+                raise LookupError(
+                    "La session de capture n'existe plus."
+                )
+
             self.sessions.increment_flows_received(
                 session=session,
                 count=received_count,
             )
+
+            # --------------------------------------------------
+            # 5. Valider les modifications
+            # --------------------------------------------------
 
             self.db.commit()
 
@@ -71,7 +255,10 @@ class FlowService:
 
         return {
             "received": received_count,
-            "processed": received_count,
+            "processed": processed_count,
             "rejected": 0,
-            "message": "Lot de flows reçu et validé.",
+            "alerts_created": alerts_created,
+            "message": (
+                "Lot de flows analysé et traité avec succès."
+            ),
         }

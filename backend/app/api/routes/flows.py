@@ -1,37 +1,80 @@
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Request,
+)
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models.collector import Collector
+
 from app.api.dependencies.collector_auth import (
     get_authenticated_collector,
 )
+
 from app.schemas.flow import FlowBatchRequest
 from app.services.flow_service import FlowService
 
-router = APIRouter(prefix="/collector", tags=["Flows"])
+
+router = APIRouter(
+    prefix="/collector",
+    tags=["Flows"],
+)
 
 
 @router.post("/flows")
 def receive_flows(
     data: FlowBatchRequest,
+    request: Request,
     db: Session = Depends(get_db),
     authenticated_collector: Collector = Depends(
         get_authenticated_collector
     ),
 ):
-    # Vérifier que le lot appartient au collector authentifié.
+    # Vérifier que le lot appartient au collector authentifié
     if data.collector_id != authenticated_collector.id:
         raise HTTPException(
             status_code=403,
             detail="Ce lot ne correspond pas au collector authentifié.",
         )
-    service = FlowService(db)
+
+    # Récupérer le service ML chargé au démarrage de FastAPI
+    ml_service = getattr(
+        request.app.state,
+        "extra_trees_service",
+        None,
+    )
+
+    if ml_service is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Le service Extra Trees est indisponible.",
+        )
+
+    service = FlowService(
+        db=db,
+          ml_service=ml_service,
+    )
 
     try:
         return service.ingest_batch(data)
+
     except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        raise HTTPException(
+            status_code=404,
+            detail=str(exc),
+        )
+
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        )

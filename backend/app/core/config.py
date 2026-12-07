@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str
+    ML_CONFIDENCE_THRESHOLD: float = 0.60
 
     model_config = SettingsConfigDict(
         env_file=".env",
