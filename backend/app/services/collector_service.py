@@ -3,10 +3,13 @@ from sqlalchemy.orm import Session
 
 from app.repositories.collector_repository import CollectorRepository
 from app.repositories.capture_session_repository import (
-    CaptureSessionRepository,
+    CaptureSessionRepository
+)
+from app.schemas.capture_session import (
+    CaptureSessionCreate,
+    CaptureSessionUpdate,
 )
 from app.schemas.collector import CollectorUpdate
-from app.schemas.capture_session import CaptureSessionCreate
 
 
 class CollectorService:
@@ -66,12 +69,18 @@ class CollectorService:
             collector.id
         )
 
-        if active_session is not None:
+        if active_session is not None and collector.status != "IDLE":
             raise ValueError(
                 "Ce collector possède déjà une session active."
             )
-
+                
         try:
+            if active_session is not None:
+                self.sessions.update(
+                    active_session,
+                    CaptureSessionUpdate(status="STOPPED")
+                )
+
             session = self.sessions.create(data)
 
             self.collectors.update(
