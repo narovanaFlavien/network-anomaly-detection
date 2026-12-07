@@ -13,6 +13,7 @@ from app.services.collector_service import CollectorService
 from app.repositories.capture_session_repository import (
     CaptureSessionRepository,
 )
+from app.services.training_run_service import TrainingRunService
 
 
 class CollectorCommandService:
@@ -143,6 +144,18 @@ class CollectorCommandService:
             result["session_id"] = session.id
             result["mode"] = mode
             result["interface_name"] = interface_name
+            # Créer une session d'apprentissage uniquement
+            # lorsque la capture est en mode TRAINING.
+            if mode == "TRAINING":
+
+                training_service = TrainingRunService(self.db)
+
+                training_run = training_service.create(
+                    capture_session_id=session.id
+                )
+
+                result["training_run_id"] = training_run.id
+                result["training_status"] = training_run.status
 
         # -----------------------------------------
         # STOP MONITORING / STOP TRAINING
@@ -176,6 +189,25 @@ class CollectorCommandService:
                 collector_id=collector_id,
                 session_id=active_session.id,
             )
+            # Finaliser la phase de collecte.
+            if expected_mode == "TRAINING":
+
+                training_service = TrainingRunService(self.db)
+
+                training_run = training_service.get_by_capture_session(
+                    active_session.id
+                )
+
+                if training_run is not None:
+                    training_service.repository.update_status(
+                        training_run,
+                        status="READY",
+                    )
+
+                result["training_run_id"] = (
+                    training_run.id if training_run else None
+                )
+                result["training_status"] = "READY"
 
             result["session_id"] = active_session.id
             result["mode"] = expected_mode
