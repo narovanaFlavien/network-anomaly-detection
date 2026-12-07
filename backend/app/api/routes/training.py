@@ -5,6 +5,12 @@ from app.db.session import get_db
 from app.schemas.training_run import TrainingRunResponse
 from app.services.training_run_service import TrainingRunService
 
+from app.ml.training_service import TrainingService
+from app.repositories.training_run_repository import (
+    TrainingRunRepository,
+)
+
+
 from fastapi import Request
 from app.ml.dataset_builder import DatasetBuilder
 
@@ -90,3 +96,65 @@ def prepare_training_dataset(
 
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/{run_id}/train")
+def train_custom_model(
+    run_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    repository = TrainingRunRepository(db)
+
+    run = repository.get_by_id(run_id)
+
+    if run is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Session d'apprentissage introuvable.",
+        )
+
+    if run.status != "READY":
+        raise HTTPException(
+            status_code=409,
+            detail="La session doit être au statut READY.",
+        )
+
+    try:
+        repository.update_status(run, status="TRAINING")
+        db.commit()
+
+        raw_features = (
+            request.app.state.extra_trees_service.raw_feature_names
+        )
+
+        service = TrainingService()
+        result = service.train(
+            run_id=run_id,
+            raw_feature_names=raw_features,
+        )
+
+        repository.update_status(run, status="EVALUATING")
+        db.commit()
+
+        return {
+            "message": "Entraînement terminé. Évaluation en attente.",
+            **result,
+        }
+
+    except Exception as exc:
+        db.rollback()
+
+        run = repository.get_by_id(run_id)
+        if run is not None:
+            repository.update_status(
+                run,
+                status="FAILED",
+                error_message=str(exc),
+            )
+            db.commit()
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Échec de l'entraînement : {str(exc)}",
+        )
