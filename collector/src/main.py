@@ -173,7 +173,6 @@ def main():
             publisher_worker=publisher_worker,
         )
 
-        publisher_worker.start()
         # command_handler = CommandHandler(
         #     backend_client=backend_client,
         #     capture_service=capture_service,
@@ -195,7 +194,7 @@ def main():
 
         # publisher_worker.start()
 
-        logger.info("PublisherWorker initialisé.")
+        
         # ------------------------------------------
         # 5. PREMIER HEARTBEAT
         # ------------------------------------------
@@ -207,7 +206,8 @@ def main():
         )
 
         logger.info("Premier heartbeat envoyé au backend.")
-
+        publisher_worker.start()
+        logger.info("PublisherWorker initialisé.")
         # ------------------------------------------
         # 6. BOUCLE DE POLLING
         # ------------------------------------------
