@@ -11,6 +11,12 @@ from app.repositories.ml_model_repository import MLModelRepository
 from app.schemas.flow import FlowBatchRequest
 from app.schemas.alert import AlertCreate
 
+from app.repositories.training_run_repository import (
+    TrainingRunRepository,
+)
+from app.services.training_run_service import TrainingRunService
+from app.services.training_dataset_service import TrainingDatasetService
+
 
 class FlowService:
 
@@ -22,6 +28,8 @@ class FlowService:
         self.sessions = CaptureSessionRepository(db)
         self.alerts = AlertRepository(db)
         self.ml_models = MLModelRepository(db)
+        self.training_runs = TrainingRunRepository(db)
+        self.training_dataset = TrainingDatasetService()
 
     @staticmethod
     def _get_protocol_name(protocol: int) -> str:
@@ -172,7 +180,65 @@ class FlowService:
             raise ValueError(
                 "Le lot contient des flow_sequence dupliqués."
             )
+        # Mode TRAINING : sauvegarder les flows sans prédiction.
+        if session.mode == "TRAINING":
 
+            training_run = self.training_runs.get_by_capture_session(
+                session.id
+            )
+
+            if training_run is None:
+                raise LookupError(
+                    "Session d'apprentissage introuvable."
+                )
+
+            if training_run.status != "COLLECTING":
+                raise ValueError(
+                    "Cette session d'apprentissage n'accepte plus de flows."
+                )
+
+            flow_data = [
+                flow.model_dump(mode="json")
+                for flow in data.flows
+            ]
+
+            dataset_path = self.training_dataset.append_normal_flows(
+                training_run_id=training_run.id,
+                flows=flow_data,
+                feature_names=self.ml_service.raw_feature_names,
+            )
+
+            try:
+                count = len(flow_data)
+
+                self.sessions.increment_flows_received(
+                    session=session,
+                    count=count,
+                )
+
+                self.training_runs.add_flows(
+                    run=training_run,
+                    count=count,
+                    dataset_path=dataset_path,
+                )
+
+                self.db.commit()
+
+            except Exception:
+                self.db.rollback()
+                raise
+
+            return {
+                "received": count,
+                "processed": 0,
+                "rejected": 0,
+                "alerts_created": 0,
+                "message": "Flows enregistrés dans le dataset d'apprentissage.",
+            }
+
+        # Le mode MONITORING continue ensuite avec le traitement actuel.
+        if session.mode != "MONITORING":
+            raise ValueError("Mode de capture non pris en charge.")
         # 6. Récupérer le modèle actif associé au service chargé
         active_model = self.ml_models.get_default_active()
 

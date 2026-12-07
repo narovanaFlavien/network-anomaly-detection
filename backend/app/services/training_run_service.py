@@ -33,3 +33,15 @@ class TrainingRunService:
         return self.repository.get_by_capture_session(
             capture_session_id
         )
+    
+    def add_flows(
+        self,
+        run,
+        count: int,
+        dataset_path: str,
+    ):
+        return self.repository.add_flows(
+            run=run,
+            count=count,
+            dataset_path=dataset_path,
+        )

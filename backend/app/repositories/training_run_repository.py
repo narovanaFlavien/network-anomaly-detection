@@ -62,3 +62,16 @@ class TrainingRunRepository:
         self.db.refresh(run)
 
         return run
+
+    def add_flows(
+        self,
+        run: TrainingRun,
+        count: int,
+        dataset_path: str,
+    ) -> TrainingRun:
+        run.total_flows += count
+        run.normal_flows += count
+        run.dataset_path = dataset_path
+
+        self.db.flush()
+        return run
