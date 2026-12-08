@@ -37,3 +37,14 @@ class CollectorResponse(CollectorBase):
     current_interface: str | None
     last_seen_at: datetime | None
     created_at: datetime
+
+class CollectorPublicResponse(CollectorBase):
+    """Informations du collector accessibles au frontend."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: str
+    current_interface: str | None
+    last_seen_at: datetime | None
+    created_at: datetime

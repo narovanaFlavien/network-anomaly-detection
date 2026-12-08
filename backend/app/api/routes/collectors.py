@@ -3,7 +3,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.schemas.collector import CollectorHeartbeat
 from app.schemas.capture_session import CaptureSessionCreate
 from app.services.collector_service import CollectorService
 from app.api.dependencies.collector_auth import (
@@ -11,16 +10,21 @@ from app.api.dependencies.collector_auth import (
 )
 from app.models.collector import Collector
 
+from app.schemas.collector import (
+    CollectorHeartbeat,
+    CollectorPublicResponse,
+)
+
 router = APIRouter(prefix="/collectors", tags=["Collectors"])
 
 
-@router.get("/")
+@router.get("/", response_model=list[CollectorPublicResponse])
 def get_collectors(db: Session = Depends(get_db)):
     service = CollectorService(db)
     return service.get_all_collectors()
 
 
-@router.get("/{collector_id}")
+@router.get("/{collector_id}", response_model=CollectorPublicResponse,)
 def get_collector(
     collector_id: int,
     db: Session = Depends(get_db),
