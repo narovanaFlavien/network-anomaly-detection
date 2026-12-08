@@ -41,11 +41,26 @@ def receive_flows(
         )
 
     # Récupérer le service ML chargé au démarrage de FastAPI
-    ml_service = getattr(
+    registry = getattr(
         request.app.state,
-        "extra_trees_service",
+        "model_registry",
         None,
     )
+
+    if registry is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Le registre des modèles est indisponible.",
+        )
+
+    try:
+        ml_service, active_model_id = registry.get_active()
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        )
 
     if ml_service is None:
         raise HTTPException(
@@ -55,7 +70,8 @@ def receive_flows(
 
     service = FlowService(
         db=db,
-          ml_service=ml_service,
+        ml_service=ml_service,
+        active_model_id=active_model_id,
     )
 
     try:

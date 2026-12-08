@@ -16,24 +16,27 @@ class ModelBundle:
     metrics: dict
 
 
-def load_extra_trees_model() -> ModelBundle:
+# Racine du backend : dossier qui contient app/
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
+
+def load_model_bundle(artifact_path: str) -> ModelBundle:
     """
-    Charge Extra Trees et son préprocesseur.
-    Vérifie la cohérence des caractéristiques.
+    Charge un modèle à partir de son chemin d'artefacts
+    enregistré dans la base de données.
     """
 
-    artifacts_dir = (
-        Path(__file__).resolve().parent
-        / "artifacts"
-        / "extra_trees_v1"
-    )
+    artifacts_dir = (BACKEND_ROOT / artifact_path).resolve()
+
+    # Empêcher un chemin d'artefacts de sortir du backend
+    if not artifacts_dir.is_relative_to(BACKEND_ROOT.resolve()):
+        raise ValueError("Chemin d'artefacts invalide.")
 
     model_path = artifacts_dir / "model.joblib"
     preprocessor_path = artifacts_dir / "preprocessor.joblib"
     features_path = artifacts_dir / "feature_names.json"
     metrics_path = artifacts_dir / "metrics.json"
 
-    # Vérifier la présence des fichiers
     required_files = [
         model_path,
         preprocessor_path,
@@ -42,12 +45,11 @@ def load_extra_trees_model() -> ModelBundle:
     ]
 
     for path in required_files:
-        if not path.exists():
+        if not path.is_file():
             raise FileNotFoundError(
                 f"Fichier du modèle introuvable : {path}"
             )
 
-    # Charger les artefacts
     model = joblib.load(model_path)
     preprocessor = joblib.load(preprocessor_path)
 
@@ -57,44 +59,30 @@ def load_extra_trees_model() -> ModelBundle:
     with open(metrics_path, "r", encoding="utf-8") as file:
         metrics = json.load(file)
 
-    # Récupérer les caractéristiques brutes attendues
     if not hasattr(preprocessor, "feature_names_in_"):
         raise ValueError(
-            "Le préprocesseur ne contient pas "
-            "les noms des caractéristiques d'entrée."
+            "Le préprocesseur ne contient pas les features brutes."
         )
 
     raw_features = list(preprocessor.feature_names_in_)
 
-    # Vérifier les caractéristiques après transformation
-    actual_transformed_features = list(
-        preprocessor.get_feature_names_out()
-    )
+    actual_features = list(preprocessor.get_feature_names_out())
 
-    if actual_transformed_features != transformed_features:
+    if actual_features != transformed_features:
         raise ValueError(
-            "Les caractéristiques transformées ne correspondent "
-            "pas aux métadonnées du modèle."
+            "Les features transformées ne correspondent pas "
+            "aux métadonnées du modèle."
         )
 
-    # Vérifier la dimension attendue par Extra Trees
     if model.n_features_in_ != len(transformed_features):
         raise ValueError(
-            "Le nombre de caractéristiques attendu par "
-            "Extra Trees est incorrect."
+            "Nombre de features attendu par le modèle incorrect."
         )
 
     classes = [str(value) for value in model.classes_]
 
     if set(classes) != {"NORMAL", "SSH", "PORT_SCAN"}:
-        raise ValueError(
-            f"Classes inattendues dans le modèle : {classes}"
-        )
-
-    print("Extra Trees chargé avec succès.")
-    print(f"Features brutes : {len(raw_features)}")
-    print(f"Features transformées : {len(transformed_features)}")
-    print(f"Classes : {classes}")
+        raise ValueError(f"Classes inattendues : {classes}")
 
     return ModelBundle(
         model=model,
@@ -104,3 +92,14 @@ def load_extra_trees_model() -> ModelBundle:
         classes=classes,
         metrics=metrics,
     )
+
+
+def load_extra_trees_model() -> ModelBundle:
+    """
+    Compatibilité avec l'ancien chargement du modèle par défaut.
+    """
+
+    return load_model_bundle(
+        "app/ml/artifacts/extra_trees_v1"
+    )
+

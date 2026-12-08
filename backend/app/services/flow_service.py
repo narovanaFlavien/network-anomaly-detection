@@ -20,9 +20,10 @@ from app.services.training_dataset_service import TrainingDatasetService
 
 class FlowService:
 
-    def __init__(self, db: Session, ml_service):
+    def __init__(self, db: Session, ml_service, active_model_id: int,):
         self.db = db
         self.ml_service = ml_service
+        self.active_model_id = active_model_id
 
         self.collectors = CollectorRepository(db)
         self.sessions = CaptureSessionRepository(db)
@@ -240,18 +241,18 @@ class FlowService:
         if session.mode != "MONITORING":
             raise ValueError("Mode de capture non pris en charge.")
         # 6. Récupérer le modèle actif associé au service chargé
-        active_model = self.ml_models.get_default_active()
+        # active_model = self.ml_models.get_default_active()
 
-        if active_model is None:
-            raise RuntimeError(
-                "Aucun modèle Extra Trees par défaut actif "
-                "dans ml_models. Exécute scripts/init_collector.py."
-            )
+        # if active_model is None:
+        #     raise RuntimeError(
+        #         "Aucun modèle Extra Trees par défaut actif "
+        #         "dans ml_models. Exécute scripts/init_collector.py."
+        #     )
 
         # Sauvegarder les identifiants avant de terminer
         # la transaction de lecture.
         session_id = session.id
-        model_id = active_model.id
+        model_id = model_id = self.active_model_id
 
         received_count = len(data.flows)
         processed_count = 0
