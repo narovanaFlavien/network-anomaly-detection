@@ -8,6 +8,8 @@ import NotFoundPage from "../pages/NotFoundPage";
 import CollectorsPage from "../pages/CollectorsPage";
 import AlertsPage from "../pages/AlertsPage";
 import AlertDetailPage from "../pages/AlertDetailPage";
+import ModelsPage from "../pages/ModelsPage";
+import ModelDetailPage from "../pages/ModelDetailPage";
 
 export default function AppRouter() {
   return (
@@ -20,7 +22,8 @@ export default function AppRouter() {
           <Route path="alerts" element={<AlertsPage />} />
           <Route path="alerts/:alertId" element={<AlertDetailPage />} />
           <Route path="collectors" element={<CollectorsPage />} />
-          <Route path="models" element={<PlaceholderPage title="Modèles IA" />} />
+          <Route path="models" element={<ModelsPage />} />
+          <Route path="models/:modelId" element={<ModelDetailPage />} />
           <Route path="training" element={<PlaceholderPage title="Apprentissage" />} />
           <Route path="statistics" element={<PlaceholderPage title="Statistiques" />} />
           <Route path="settings" element={<PlaceholderPage title="Paramètres" />} />
