@@ -1,5 +1,7 @@
 
-import { Menu } from "lucide-react";
+import { Menu, CircleCheck, CircleX, LoaderCircle } from "lucide-react";
+
+import { useBackendHealth } from "../../hooks/useBackendHealth";
 
 interface TopbarProps {
   title: string;
@@ -7,6 +9,29 @@ interface TopbarProps {
 }
 
 export default function Topbar({ title, onMenuClick }: TopbarProps) {
+  const backendStatus = useBackendHealth();
+
+  const statusConfig = {
+    checking: {
+      label: "Vérification...",
+      color: "text-amber-400",
+      icon: LoaderCircle,
+    },
+    online: {
+      label: "Backend connecté",
+      color: "text-emerald-400",
+      icon: CircleCheck,
+    },
+    offline: {
+      label: "Backend indisponible",
+      color: "text-red-400",
+      icon: CircleX,
+    },
+  };
+
+  const currentStatus = statusConfig[backendStatus];
+  const StatusIcon = currentStatus.icon;
+
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-800 bg-slate-950/95 px-4 backdrop-blur sm:px-6">
       <div className="flex items-center gap-3">
@@ -21,8 +46,20 @@ export default function Topbar({ title, onMenuClick }: TopbarProps) {
         <h2 className="text-lg font-semibold text-white">{title}</h2>
       </div>
 
-      <div className="text-xs text-slate-500">
-        Network Anomaly Detection
+      <div className="flex items-center gap-2">
+        <StatusIcon
+          size={17}
+          className={`${currentStatus.color} ${
+            backendStatus === "checking" ? "animate-spin" : ""
+          }`}
+        />
+
+        <span
+          aria-live="polite"
+          className={`hidden text-xs font-medium sm:inline ${currentStatus.color}`}
+        >
+          {currentStatus.label}
+        </span>
       </div>
     </header>
   );
