@@ -12,6 +12,7 @@ import {
 
 import { getCollectors } from "../services/collectorService";
 import type { Collector, CollectorStatus } from "../types/collector";
+import CollectorControlPanel from "../components/collectors/CollectorControlPanel";
 
 const statusConfig: Record<
     CollectorStatus,
@@ -203,7 +204,7 @@ export default function CollectorsPage() {
                                             className: "bg-slate-500/10 text-slate-400",
                                         };
 
-                                    return (
+                                    return (<>
                                         <tr
                                             key={collector.id}
                                             className="transition hover:bg-slate-800/40"
@@ -271,18 +272,25 @@ export default function CollectorsPage() {
                                                     )}
                                                 </button>
                                             </td>
-                                            {expandedCollectorId === collector.id && (
-  <tr key={`sessions-${collector.id}`}>
-    <td
-      colSpan={5}
-      className="bg-slate-950/40 px-5"
-    >
-      <CollectorSessionsPanel collectorId={collector.id} />
+                                            
+                                        </tr>
+                                        {expandedCollectorId === collector.id && (
+  <tr key={`details-${collector.id}`}>
+    <td colSpan={5} className="bg-slate-950/40 px-5 py-5">
+      <div className="space-y-6">
+        <CollectorControlPanel
+          collectorId={collector.id}
+          collectorStatus={collector.status}
+        />
+
+        <CollectorSessionsPanel
+          collectorId={collector.id}
+        />
+      </div>
     </td>
   </tr>
-)}
-                                        </tr>
-                                        
+)} 
+                                        </>
                                     );
                                 })}
                             </tbody>
