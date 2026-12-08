@@ -10,6 +10,8 @@ import AlertsPage from "../pages/AlertsPage";
 import AlertDetailPage from "../pages/AlertDetailPage";
 import ModelsPage from "../pages/ModelsPage";
 import ModelDetailPage from "../pages/ModelDetailPage";
+import TrainingPage from "../pages/TrainingPage";
+import TrainingDetailPage from "../pages/TrainingDetailPage";
 
 export default function AppRouter() {
   return (
@@ -24,7 +26,8 @@ export default function AppRouter() {
           <Route path="collectors" element={<CollectorsPage />} />
           <Route path="models" element={<ModelsPage />} />
           <Route path="models/:modelId" element={<ModelDetailPage />} />
-          <Route path="training" element={<PlaceholderPage title="Apprentissage" />} />
+          <Route path="training" element={<TrainingPage />} />
+          <Route path="training/:runId" element={<TrainingDetailPage />} />
           <Route path="statistics" element={<PlaceholderPage title="Statistiques" />} />
           <Route path="settings" element={<PlaceholderPage title="Paramètres" />} />
 
