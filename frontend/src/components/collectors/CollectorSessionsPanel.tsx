@@ -36,33 +36,41 @@ export default function CollectorSessionsPanel({
   useEffect(() => {
     let cancelled = false;
 
-    async function loadSessions() {
-      try {
-        setLoading(true);
+    async function loadSessions(showLoading = false) {
+        try {
+        if (showLoading && !cancelled) {
+            setLoading(true);
+        }
+
         setError(null);
 
         const data = await getCollectorSessions(collectorId);
 
         if (!cancelled) {
-          setSessions(data);
+            setSessions(data);
         }
-      } catch {
+        } catch {
         if (!cancelled) {
-          setError("Impossible de récupérer les sessions.");
+            setError("Impossible de récupérer les sessions.");
         }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
+        } finally {
+        if (!cancelled && showLoading) {
+            setLoading(false);
         }
-      }
+        }
     }
 
-    void loadSessions();
+    void loadSessions(true);
+
+    const intervalId = window.setInterval(() => {
+        void loadSessions();
+    }, 3000);
 
     return () => {
-      cancelled = true;
+        cancelled = true;
+        window.clearInterval(intervalId);
     };
-  }, [collectorId]);
+    }, [collectorId]);
 
   if (loading) {
     return (

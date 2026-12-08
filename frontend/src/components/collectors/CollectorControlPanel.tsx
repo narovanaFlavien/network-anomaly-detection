@@ -9,6 +9,7 @@ import {
   Clock,
   LoaderCircle,
 } from "lucide-react";
+import { Link } from "react-router";
 
 import {
   createCollectorCommand,
@@ -84,44 +85,52 @@ export default function CollectorControlPanel({
     collectorStatus === "STOPPED";
 
   const canStop = collectorStatus === "MONITORING";
+  const canStopTraining = collectorStatus === "TRAINING";
 
   async function sendCommand(
-    command: "START_MONITORING" | "STOP_MONITORING"
-  ) {
+    command:
+        | "START_MONITORING"
+        | "STOP_MONITORING"
+        | "START_TRAINING"
+        | "STOP_TRAINING"
+    ) {
     try {
-      setSending(true);
-      setError(null);
+        setSending(true);
+        setError(null);
 
-      await createCollectorCommand(collectorId, {
+        const isStartCommand =
+        command === "START_MONITORING" ||
+        command === "START_TRAINING";
+
+        await createCollectorCommand(collectorId, {
         command,
-        payload:
-          command === "START_MONITORING"
+        payload: isStartCommand
             ? { interface_name: interfaceName.trim() }
             : null,
-      });
+        });
 
-      await loadCommands();
+        await loadCommands();
     } catch (err: unknown) {
-      const message =
+        const message =
         typeof err === "object" &&
         err !== null &&
         "response" in err
-          ? (
-              err as {
+            ? (
+                err as {
                 response?: {
-                  data?: { detail?: string };
+                    data?: { detail?: string };
                 };
-              }
+                }
             ).response?.data?.detail
-          : undefined;
+            : undefined;
 
-      setError(
+        setError(
         message || "Impossible d'envoyer la commande au backend."
-      );
+        );
     } finally {
-      setSending(false);
+        setSending(false);
     }
-  }
+    }
 
   return (
     <div className="space-y-5">
@@ -207,7 +216,86 @@ export default function CollectorControlPanel({
           </div>
         )}
       </div>
+       {/* Commandes d'apprentissage */}
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <div className="flex items-center gap-2">
+            <h3 className="font-semibold text-white">
+            Contrôle de la collecte pour l'apprentissage
+            </h3>
+        </div>
 
+        <p className="mt-1 text-sm text-slate-400">
+            Capturez le trafic réseau normal afin de constituer un dataset
+            personnalisé pour entraîner un modèle d'IA.
+        </p>
+
+        {canStart && (
+            <div className="mt-4">
+            <label className="block text-sm text-slate-300">
+                Interface réseau
+            </label>
+
+            <input
+                type="text"
+                value={interfaceName}
+                onChange={(e) => setInterfaceName(e.target.value)}
+                placeholder="Exemple : Wi-Fi"
+                className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-purple-500"
+            />
+
+            <p className="mt-2 text-xs text-slate-500">
+                Utilisez le nom exact de l'interface réseau du collecteur.
+            </p>
+            </div>
+        )}
+
+        <div className="mt-4 flex flex-wrap gap-3">
+            <button
+            onClick={() => void sendCommand("START_TRAINING")}
+            disabled={
+                !canStart ||
+                !interfaceName.trim() ||
+                sending ||
+                hasPendingCommand
+            }
+            className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+            {sending ? (
+                <LoaderCircle size={16} className="animate-spin" />
+            ) : (
+                <Play size={16} />
+            )}
+            Démarrer la collecte
+            </button>
+
+            <button
+            onClick={() => void sendCommand("STOP_TRAINING")}
+            disabled={
+                !canStopTraining ||
+                sending ||
+                hasPendingCommand
+            }
+            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+            <Square size={16} />
+            Arrêter la collecte
+            </button>
+        </div>
+
+        {collectorStatus === "TRAINING" && (
+            <p className="mt-3 text-xs text-purple-400">
+            Le collecteur est actuellement en mode apprentissage.
+            Les flows capturés alimentent la session de collecte.
+            </p>
+        )}
+
+        {!canStart && !canStopTraining && (
+            <p className="mt-3 text-xs text-slate-500">
+            Le collecteur doit être disponible pour démarrer une collecte
+            d'apprentissage.
+            </p>
+        )}
+        </div> 
       {/* Historique des commandes */}
       <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
         <div className="flex items-center justify-between gap-3">
@@ -289,6 +377,14 @@ export default function CollectorControlPanel({
                       <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-300">
                         {JSON.stringify(command.result, null, 2)}
                       </pre>
+                      {typeof command.result.training_run_id === "number" && (
+                        <Link
+                            to={`/training/${command.result.training_run_id}`}
+                            className="mt-3 inline-flex items-center gap-2 text-xs text-purple-400 hover:text-purple-300"
+                        >
+                            Voir le traitement d'apprentissage
+                        </Link>
+                        )}
                     </details>
                   )}
                 </div>

@@ -75,6 +75,12 @@ export default function CollectorsPage() {
 
     useEffect(() => {
         void loadCollectors();
+
+        const intervalId = window.setInterval(() => {
+            void loadCollectors();
+        }, 3000);
+
+        return () => window.clearInterval(intervalId);
     }, [loadCollectors]);
 
     return (
@@ -275,21 +281,21 @@ export default function CollectorsPage() {
                                             
                                         </tr>
                                         {expandedCollectorId === collector.id && (
-  <tr key={`details-${collector.id}`}>
-    <td colSpan={5} className="bg-slate-950/40 px-5 py-5">
-      <div className="space-y-6">
-        <CollectorControlPanel
-          collectorId={collector.id}
-          collectorStatus={collector.status}
-        />
+                                            <tr key={`details-${collector.id}`}>
+                                                <td colSpan={5} className="bg-slate-950/40 px-5 py-5">
+                                                <div className="space-y-6">
+                                                    <CollectorControlPanel
+                                                    collectorId={collector.id}
+                                                    collectorStatus={collector.status}
+                                                    />
 
-        <CollectorSessionsPanel
-          collectorId={collector.id}
-        />
-      </div>
-    </td>
-  </tr>
-)} 
+                                                    <CollectorSessionsPanel
+                                                    collectorId={collector.id}
+                                                    />
+                                                </div>
+                                                </td>
+                                            </tr>
+                                            )} 
                                         </>
                                     );
                                 })}
