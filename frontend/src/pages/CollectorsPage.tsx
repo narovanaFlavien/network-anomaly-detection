@@ -1,4 +1,5 @@
-
+import { ChevronDown, ChevronUp } from "lucide-react";
+import CollectorSessionsPanel from "../components/collectors/CollectorSessionsPanel";
 import { useCallback, useEffect, useState } from "react";
 import {
     RadioTower,
@@ -54,6 +55,7 @@ export default function CollectorsPage() {
     const [collectors, setCollectors] = useState<Collector[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [expandedCollectorId, setExpandedCollectorId] = useState<number | null>(null);
 
     const loadCollectors = useCallback(async () => {
         try {
@@ -189,6 +191,7 @@ export default function CollectorsPage() {
                                     <th className="px-5 py-4 font-medium">Statut</th>
                                     <th className="px-5 py-4 font-medium">Interface</th>
                                     <th className="px-5 py-4 font-medium">Dernier contact</th>
+                                    <th className="px-5 py-4 font-medium">Sessions</th>
                                 </tr>
                             </thead>
 
@@ -249,7 +252,37 @@ export default function CollectorsPage() {
                                                     {formatDate(collector.last_seen_at)}
                                                 </div>
                                             </td>
+                                            <td className="px-5 py-4">
+                                                <button
+                                                    onClick={() =>
+                                                    setExpandedCollectorId(
+                                                        expandedCollectorId === collector.id
+                                                        ? null
+                                                        : collector.id
+                                                    )
+                                                    }
+                                                    className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800"
+                                                >
+                                                    Sessions
+                                                    {expandedCollectorId === collector.id ? (
+                                                    <ChevronUp size={15} />
+                                                    ) : (
+                                                    <ChevronDown size={15} />
+                                                    )}
+                                                </button>
+                                            </td>
+                                            {expandedCollectorId === collector.id && (
+  <tr key={`sessions-${collector.id}`}>
+    <td
+      colSpan={5}
+      className="bg-slate-950/40 px-5"
+    >
+      <CollectorSessionsPanel collectorId={collector.id} />
+    </td>
+  </tr>
+)}
                                         </tr>
+                                        
                                     );
                                 })}
                             </tbody>
