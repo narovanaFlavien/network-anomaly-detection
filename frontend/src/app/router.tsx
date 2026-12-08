@@ -6,6 +6,8 @@ import DashboardPage from "../pages/DashboardPage";
 import PlaceholderPage from "../pages/PlaceholderPage";
 import NotFoundPage from "../pages/NotFoundPage";
 import CollectorsPage from "../pages/CollectorsPage";
+import AlertsPage from "../pages/AlertsPage";
+import AlertDetailPage from "../pages/AlertDetailPage";
 
 export default function AppRouter() {
   return (
@@ -15,7 +17,8 @@ export default function AppRouter() {
           <Route index element={<DashboardPage />} />
 
           <Route path="monitoring" element={<PlaceholderPage title="Surveillance réseau" />} />
-          <Route path="alerts" element={<PlaceholderPage title="Alertes" />} />
+          <Route path="alerts" element={<AlertsPage />} />
+          <Route path="alerts/:alertId" element={<AlertDetailPage />} />
           <Route path="collectors" element={<CollectorsPage />} />
           <Route path="models" element={<PlaceholderPage title="Modèles IA" />} />
           <Route path="training" element={<PlaceholderPage title="Apprentissage" />} />
