@@ -2,13 +2,15 @@
 import { Menu, CircleCheck, CircleX, LoaderCircle } from "lucide-react";
 
 import { useBackendHealth } from "../../hooks/useBackendHealth";
+import type { WebSocketStatus } from "../../hooks/useAlertWebSocket";
 
 interface TopbarProps {
   title: string;
   onMenuClick: () => void;
+  websocketStatus: WebSocketStatus;
 }
 
-export default function Topbar({ title, onMenuClick }: TopbarProps) {
+export default function Topbar({ title, onMenuClick, websocketStatus, }: TopbarProps) {
   const backendStatus = useBackendHealth();
 
   const statusConfig = {
@@ -59,6 +61,24 @@ export default function Topbar({ title, onMenuClick }: TopbarProps) {
           className={`hidden text-xs font-medium sm:inline ${currentStatus.color}`}
         >
           {currentStatus.label}
+        </span>
+        <span className="mx-2 h-4 border-l border-slate-700" />
+
+        <span
+          className={`h-2 w-2 rounded-full ${
+            websocketStatus === "connected"
+              ? "bg-emerald-400"
+              : websocketStatus === "connecting"
+                ? "animate-pulse bg-amber-400"
+                : "bg-red-400"
+          }`}
+        />
+        <span className="hidden text-xs font-medium text-slate-400 sm:inline">
+          {websocketStatus === "connected"
+            ? "Temps réel actif"
+            : websocketStatus === "connecting"
+              ? "Connexion temps réel..."
+              : "Temps réel déconnecté"}
         </span>
       </div>
     </header>
