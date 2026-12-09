@@ -15,6 +15,7 @@ import type {
   Alert,
   PredictedClass,
 } from "../types/alert";
+import { useAlertRealtime } from "../contexts/AlertRealtimeContext";
 
 const PAGE_SIZE = 20;
 
@@ -64,6 +65,7 @@ export default function AlertsPage() {
 
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const { lastAlert, connectionVersion } = useAlertRealtime();
 
   const loadAlerts = useCallback(async () => {
     try {
@@ -89,7 +91,7 @@ export default function AlertsPage() {
 
   useEffect(() => {
     void loadAlerts();
-  }, [loadAlerts]);
+  }, [loadAlerts, lastAlert, connectionVersion]);
 
   const filteredAlerts = alerts.filter((alert) => {
     const query = search.toLowerCase();

@@ -24,6 +24,7 @@ import type { Collector } from "../types/collector";
 import type { CaptureSession } from "../types/captureSession";
 import type { MLModel } from "../types/model";
 import type { Alert } from "../types/alert";
+import { useAlertRealtime } from "../contexts/AlertRealtimeContext";
 
 interface RecentSession extends CaptureSession {
   collectorName: string;
@@ -86,6 +87,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const { lastAlert, connectionVersion } = useAlertRealtime();
 
   const loadDashboard = useCallback(async (showLoader = false) => {
     if (showLoader) {
@@ -170,6 +172,29 @@ export default function DashboardPage() {
   useEffect(() => {
     void loadDashboard(true);
   }, [loadDashboard]);
+  
+  const refreshRecentAlerts = useCallback(async () => {
+    try {
+      const result = await getAlerts({
+        skip: 0,
+        limit: 5,
+      });
+
+      setAlerts(result.items);
+    } catch (error) {
+      console.error(
+        "Impossible d'actualiser les alertes du Dashboard :",
+        error
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    // Ne rien faire avant la première connexion.
+    if (connectionVersion === 0 && !lastAlert) return;
+
+    void refreshRecentAlerts();
+  }, [lastAlert, connectionVersion, refreshRecentAlerts]);
 
   const activeModel = models.find((model) => model.is_active);
 
