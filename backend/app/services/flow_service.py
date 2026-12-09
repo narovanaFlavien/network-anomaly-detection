@@ -9,7 +9,7 @@ from app.repositories.alert_repository import AlertRepository
 from app.repositories.ml_model_repository import MLModelRepository
 
 from app.schemas.flow import FlowBatchRequest
-from app.schemas.alert import AlertCreate
+# from app.schemas.alert import AlertCreate
 
 from app.repositories.training_run_repository import (
     TrainingRunRepository,
@@ -17,6 +17,7 @@ from app.repositories.training_run_repository import (
 from app.services.training_run_service import TrainingRunService
 from app.services.training_dataset_service import TrainingDatasetService
 
+from app.schemas.alert import AlertCreate, AlertResponse
 
 class FlowService:
 
@@ -257,6 +258,7 @@ class FlowService:
         received_count = len(data.flows)
         processed_count = 0
         alerts_created = 0
+        created_alerts = []
 
         try:
             # --------------------------------------------------
@@ -293,6 +295,13 @@ class FlowService:
 
                 if alert is not None:
                     alerts_created += 1
+                    # Préparer le message avant le commit.
+                    # Il sera diffusé uniquement après le commit réussi.
+                    alert_data = AlertResponse.model_validate(
+                        alert
+                    ).model_dump(mode="json")
+
+                    created_alerts.append(alert_data)
 
             # --------------------------------------------------
             # 4. Mettre à jour la session
@@ -328,4 +337,5 @@ class FlowService:
             "message": (
                 "Lot de flows analysé et traité avec succès."
             ),
+            "_created_alerts": created_alerts,
         }

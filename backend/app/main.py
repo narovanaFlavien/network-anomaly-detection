@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI
+from app.api.websocket.manager import AlertConnectionManager
 
 from app.core.config import settings
 from app.api.router import api_router
@@ -70,6 +71,8 @@ app = FastAPI(
     description="API for network anomaly detection",
     lifespan=lifespan,
 )
+
+app.state.alert_ws_manager = AlertConnectionManager()
 
 app.include_router(
     api_router,

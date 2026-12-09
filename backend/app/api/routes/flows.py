@@ -25,7 +25,7 @@ router = APIRouter(
 
 
 @router.post("/flows")
-def receive_flows(
+async def receive_flows(
     data: FlowBatchRequest,
     request: Request,
     db: Session = Depends(get_db),
@@ -75,7 +75,21 @@ def receive_flows(
     )
 
     try:
-        return service.ingest_batch(data)
+        result = service.ingest_batch(data)
+
+        # Récupérer les alertes créées pendant le traitement.
+        created_alerts = result.pop("_created_alerts", [])
+
+        # Diffuser uniquement les alertes déjà enregistrées.
+        manager = request.app.state.alert_ws_manager
+
+        for alert_data in created_alerts:
+            await manager.broadcast({
+                "type": "alert.created",
+                "data": alert_data,
+            })
+
+        return result
 
     except LookupError as exc:
         raise HTTPException(
