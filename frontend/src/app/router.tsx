@@ -12,6 +12,7 @@ import ModelsPage from "../pages/ModelsPage";
 import ModelDetailPage from "../pages/ModelDetailPage";
 import TrainingPage from "../pages/TrainingPage";
 import TrainingDetailPage from "../pages/TrainingDetailPage";
+import StatisticsPage from "../pages/StatisticsPage";
 
 export default function AppRouter() {
   return (
@@ -28,7 +29,7 @@ export default function AppRouter() {
           <Route path="models/:modelId" element={<ModelDetailPage />} />
           <Route path="training" element={<TrainingPage />} />
           <Route path="training/:runId" element={<TrainingDetailPage />} />
-          <Route path="statistics" element={<PlaceholderPage title="Statistiques" />} />
+          <Route path="statistics" element={<StatisticsPage />} />
           <Route path="settings" element={<PlaceholderPage title="Paramètres" />} />
 
           <Route path="*" element={<NotFoundPage />} />
